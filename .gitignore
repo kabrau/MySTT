@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+config.json
+config.json.tmp
+mystt_error.log
+.env
+model_stats.json
+config.json.bak

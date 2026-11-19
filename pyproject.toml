@@ -1,0 +1,11 @@
+[project]
+name = "mystt"
+version = "0.1.0"
+description = "Gravador flutuante simples para Windows com transcrição Whisper e ajuste via OpenRouter"
+requires-python = ">=3.10"
+dependencies = [
+    "httpx>=0.27.0",
+    "numpy>=1.26.0",
+    "pyperclip>=1.9.0",
+    "sounddevice>=0.5.0",
+]
