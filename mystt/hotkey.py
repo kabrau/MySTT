@@ -194,6 +194,13 @@ if sys.platform == "win32":
     except Exception:  # pragma: no cover
         _win32 = None
 
+_x11 = None
+if sys.platform.startswith("linux"):
+    try:
+        from . import x11 as _x11
+    except Exception:  # python-xlib ausente
+        _x11 = None
+
 
 class HotkeyManager:
     """Registra um atalho global (funciona mesmo com o app sem foco)."""
@@ -205,19 +212,20 @@ class HotkeyManager:
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._thread_id = 0
+        self._listener = None  # Linux: x11.HotkeyListener
         self.ok = True
         self.error = ""
         self.combo = ""
 
     @property
     def supported(self) -> bool:
-        return _win32 is not None
+        return _win32 is not None or _x11 is not None
 
     def register(self, combo: str) -> tuple[bool, str]:
         self.unregister()
 
-        if _win32 is None:
-            self.ok, self.error = False, "Atalho global disponível apenas no Windows."
+        if not self.supported:
+            self.ok, self.error = False, "Atalho global indisponível neste sistema."
             return self.ok, self.error
 
         try:
@@ -225,6 +233,9 @@ class HotkeyManager:
         except HotkeyError as exc:
             self.ok, self.error, self.combo = False, str(exc), combo
             return self.ok, self.error
+
+        if _x11 is not None:
+            return self._register_x11(combo, mods, vk)
 
         ready = threading.Event()
         result: dict = {}
@@ -243,6 +254,25 @@ class HotkeyManager:
         self.combo = combo
         self.ok = bool(result.get("ok"))
         self.error = str(result.get("error", "")) if not self.ok else ""
+        return self.ok, self.error
+
+    def _register_x11(self, combo: str, mods: int, vk: int) -> tuple[bool, str]:
+        self.combo = combo
+        if _x11.is_wayland():
+            self.ok, self.error = False, "o Wayland não permite atalho global; use uma sessão X11"
+            return self.ok, self.error
+
+        mask = 0
+        for name, flag in (("win", MOD_WIN), ("ctrl", MOD_CONTROL),
+                           ("alt", MOD_ALT), ("shift", MOD_SHIFT)):
+            if mods & flag:
+                mask |= _x11.MODIFIER_MASKS[name]
+
+        listener = _x11.HotkeyListener(mask, vk_to_name(vk) or "", self._on_activate)
+        self.error = listener.start()
+        self.ok = not self.error
+        if self.ok:
+            self._listener = listener
         return self.ok, self.error
 
     def _run(self, mods: int, vk: int, ready: threading.Event, result: dict) -> None:
@@ -278,6 +308,10 @@ class HotkeyManager:
             user32.UnregisterHotKey(wintypes.HWND(0), self.HOTKEY_ID)
 
     def unregister(self) -> None:
+        listener, self._listener = self._listener, None
+        if listener is not None:
+            listener.stop()
+
         with self._lock:
             thread = self._thread
             thread_id = self._thread_id

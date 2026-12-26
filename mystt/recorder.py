@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import sys
 import threading
 import time
 import wave
@@ -23,7 +24,7 @@ class RecordingResult:
 
 def list_input_devices() -> list[tuple[int | None, str]]:
     """Lista os microfones disponíveis no host API padrão para evitar duplicatas."""
-    devices: list[tuple[int | None, str]] = [(None, "Padrão do Windows")]
+    devices: list[tuple[int | None, str]] = [(None, "Padrão do sistema")]
     try:
         default_hostapi = sd.default.hostapi
         all_devices = sd.query_devices()
@@ -34,6 +35,8 @@ def list_input_devices() -> list[tuple[int | None, str]]:
             if default_hostapi is not None and dev.get("hostapi") != default_hostapi:
                 continue
             name = str(dev.get("name", f"Microfone {idx}")).strip()
+            if sys.platform.startswith("linux") and name not in ("pipewire", "pulse"):
+                continue  # o resto são plugins do ALSA ou acesso direto, sem 16 kHz
             if name in seen_names:
                 continue
             seen_names.add(name)
@@ -41,6 +44,19 @@ def list_input_devices() -> list[tuple[int | None, str]]:
     except Exception:
         pass
     return devices
+
+
+def play_tone(freq: int, duration_ms: int) -> None:
+    """Toca um bipe curto (bloqueante) na saída de áudio padrão."""
+    rate = 44100
+    t = np.arange(int(rate * duration_ms / 1000)) / rate
+    wave_data = 0.2 * np.sin(2 * np.pi * freq * t)
+    fade = min(len(t) // 4, 400)
+    if fade:
+        ramp = np.linspace(0.0, 1.0, fade)
+        wave_data[:fade] *= ramp
+        wave_data[-fade:] *= ramp[::-1]
+    sd.play(wave_data.astype(np.float32), rate, blocking=True)
 
 
 class AudioRecorder:

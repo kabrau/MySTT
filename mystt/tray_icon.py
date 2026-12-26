@@ -1,7 +1,9 @@
-"""Ícone na bandeja do Windows (system tray) para o MyStt."""
+"""Ícone na bandeja do sistema (system tray) para o MyStt."""
 
 from __future__ import annotations
 
+import locale
+import sys
 import threading
 from typing import Callable
 
@@ -12,6 +14,11 @@ except Exception:  # pragma: no cover - dependências opcionais
     pystray = None
     Image = None
     ImageDraw = None
+
+if sys.platform.startswith("linux"):
+    # O GTK (usado pelo pystray) ativa o locale do usuário; com vírgula decimal
+    # o Tk passa a recusar medidas como "2.4".
+    locale.setlocale(locale.LC_NUMERIC, "C")
 
 STATE_COLORS = {
     "idle": "#2563EB",

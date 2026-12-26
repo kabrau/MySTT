@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import math
+import sys
 import tkinter as tk
 import tkinter.font as tkfont
 
 from .config import save_config
+from .theme import UI_FONT
+
+if sys.platform.startswith("linux"):
+    from . import x11
+else:
+    x11 = None
 
 TRANSPARENT = "#010203"
 
@@ -48,6 +56,7 @@ class FloatingButton:
         self._toast_job: str | None = None
         self._drag: tuple[int, int, int, int] | None = None
         self._moved = False
+        self._shape_key: bool | None = None
 
         self.win = tk.Toplevel(app.root)
         self.win.withdraw()
@@ -71,9 +80,9 @@ class FloatingButton:
         self.canvas.pack()
 
         self._pill_fonts = [
-            tkfont.Font(family="Segoe UI", size=9, weight="bold"),
-            tkfont.Font(family="Segoe UI", size=8, weight="bold"),
-            tkfont.Font(family="Segoe UI", size=7, weight="bold"),
+            tkfont.Font(family=UI_FONT, size=9, weight="bold"),
+            tkfont.Font(family=UI_FONT, size=8, weight="bold"),
+            tkfont.Font(family=UI_FONT, size=7, weight="bold"),
         ]
 
         self._build_menu()
@@ -82,12 +91,13 @@ class FloatingButton:
         self._redraw()
         self.win.deiconify()
         self.win.lift()
+        self._apply_shape()
 
     # ------------------------------------------------------------------ menu
     def _build_menu(self) -> None:
         self.menu = tk.Menu(self.win, tearoff=0, bg="#1F2937", fg=WHITE,
                             activebackground="#2563EB", activeforeground=WHITE,
-                            bd=0, font=("Segoe UI", 9))
+                            bd=0, font=(UI_FONT, 9))
         self.menu.add_command(label="Abrir painel", command=self.app.show_panel)
         self.menu.add_command(label="Configurações…", command=self.app.open_settings)
         self.menu.add_separator()
@@ -176,6 +186,32 @@ class FloatingButton:
         self._redraw(fast=True)
 
     # -------------------------------------------------------------- drawing
+    def _apply_shape(self) -> None:
+        """No X11 não há -transparentcolor: recorta a janela no contorno do desenho."""
+        if x11 is None or not self.win.winfo_viewable():
+            return
+        active = self.state in ("recording", "processing")
+        if active == self._shape_key:
+            return
+
+        cx, cy = self._circle_center()
+        # com gravação ativa, sobra espaço para o anel de nível
+        radius = self.D / 2 + (3 if active else -1)
+        pill_x1, pill_x2 = 6, cx - (self.D / 2 - 1) - 6
+        rects: list[tuple[int, int, int, int]] = []
+        for y in range(self.H):
+            dy = y + 0.5 - cy
+            if abs(dy) < radius:
+                half = math.sqrt(radius ** 2 - dy ** 2)
+                left = max(0, round(cx - half))
+                rects.append((left, y, min(self.W, round(cx + half)) - left, 1))
+            if active and abs(dy) < 16:
+                inset = 16 - math.sqrt(16 ** 2 - dy ** 2)
+                left = round(pill_x1 + inset)
+                rects.append((left, y, round(pill_x2 - inset) - left, 1))
+        if x11.set_window_shape(self.win.winfo_id(), rects):
+            self._shape_key = active
+
     def _circle_center(self) -> tuple[float, float]:
         return (self.W - self.D / 2 - 3.0, self.H / 2.0)
 
@@ -202,6 +238,7 @@ class FloatingButton:
             self._update_pill_text()
             return
 
+        self._apply_shape()
         c.delete("all")
         cx, cy = self._circle_center()
         r = self.D / 2 - 1
@@ -350,7 +387,7 @@ class FloatingButton:
             text=message,
             bg="#1F2937",
             fg=WHITE,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             wraplength=300,
             justify="left",
         ).pack()

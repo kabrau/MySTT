@@ -1,4 +1,4 @@
-"""Ajustes visuais nativos do Windows (barra de título escura, sem botão na barra de tarefas)."""
+"""Ajustes visuais nativos das janelas (barra de título escura, sem botão na barra de tarefas)."""
 
 from __future__ import annotations
 
@@ -33,11 +33,35 @@ def enable_dark_title_bar(window: tk.Misc) -> None:
 
 def hide_from_taskbar(window: tk.Misc) -> None:
     """Marca a janela como 'tool window': sem botão na barra de tarefas nem no Alt+Tab."""
-    if sys.platform != "win32":
-        return
     try:
-        window.attributes("-toolwindow", True)
+        if sys.platform == "win32":
+            window.attributes("-toolwindow", True)
+        elif sys.platform.startswith("linux"):
+            window.attributes("-type", "dialog")
     except tk.TclError:
+        pass
+
+
+def make_borderless(window: tk.Misc) -> None:
+    """Remove a barra de título, sem botão na barra de tarefas."""
+    try:
+        if sys.platform.startswith("linux"):
+            # overrideredirect no X11 tira a janela do controle do gerenciador (sem foco
+            # de teclado nem "manter no topo"); o tipo splash só tira a moldura.
+            window.attributes("-type", "splash")
+        else:
+            window.overrideredirect(True)
+    except tk.TclError:
+        pass
+
+
+def grab_modal(window: tk.Misc) -> None:
+    """Torna a janela modal. No X11 o grab falha se ela ainda não estiver visível."""
+    try:
+        if sys.platform.startswith("linux") and not window.winfo_viewable():
+            window.wait_visibility()
+        window.grab_set()
+    except Exception:
         pass
 
 

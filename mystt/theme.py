@@ -1,5 +1,7 @@
 """Paleta de cores compartilhada pelos componentes do MyStt."""
 
+import sys
+
 BG = "#111827"
 CARD = "#1F2937"
 CARD_ALT = "#263244"
@@ -16,3 +18,6 @@ GREEN = "#10B981"
 
 GRAY_BTN = "#374151"
 GRAY_BTN_HOVER = "#4B5563"
+
+# Fonte da interface (se não existir, o sistema escolhe a sans-serif padrão)
+UI_FONT = "Segoe UI" if sys.platform == "win32" else "Ubuntu"

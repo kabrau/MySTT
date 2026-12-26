@@ -23,8 +23,9 @@ from .theme import (
     GREEN,
     MUTED,
     TEXT,
+    UI_FONT,
 )
-from .winui import enable_dark_title_bar, hide_from_taskbar
+from .winui import enable_dark_title_bar, grab_modal, hide_from_taskbar
 
 COLUMNS = (
     ("model", "Modelo", 330),
@@ -80,10 +81,7 @@ class ModelPickerDialog(tk.Toplevel):
         self.update_idletasks()
         self._center(parent)
 
-        try:
-            self.grab_set()
-        except Exception:
-            pass
+        grab_modal(self)
 
         self.bind("<Escape>", lambda _e: self._close())
         self.after(100, self._poll)
@@ -103,7 +101,7 @@ class ModelPickerDialog(tk.Toplevel):
             text="Modelos de ajuste",
             bg=BG,
             fg=TEXT,
-            font=("Segoe UI", 11, "bold"),
+            font=(UI_FONT, 11, "bold"),
         ).pack(side="left")
 
         limite_txt = (
@@ -112,7 +110,7 @@ class ModelPickerDialog(tk.Toplevel):
             else "sem limite de preço"
         )
         tk.Label(
-            header, text=limite_txt, bg=BG, fg=MUTED, font=("Segoe UI", 8)
+            header, text=limite_txt, bg=BG, fg=MUTED, font=(UI_FONT, 8)
         ).pack(side="left", padx=(8, 0))
 
         self.update_btn = tk.Button(
@@ -127,7 +125,7 @@ class ModelPickerDialog(tk.Toplevel):
             padx=10,
             pady=3,
             cursor="hand2",
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
         )
         self.update_btn.pack(side="right")
 
@@ -135,7 +133,7 @@ class ModelPickerDialog(tk.Toplevel):
         search_row.pack(fill="x", pady=(8, 6))
 
         tk.Label(
-            search_row, text="Buscar:", bg=BG, fg=MUTED, font=("Segoe UI", 9)
+            search_row, text="Buscar:", bg=BG, fg=MUTED, font=(UI_FONT, 9)
         ).pack(side="left", padx=(0, 6))
 
         self.search_entry = tk.Entry(
@@ -148,7 +146,7 @@ class ModelPickerDialog(tk.Toplevel):
             highlightthickness=1,
             highlightbackground=BORDER,
             highlightcolor=BLUE,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         )
         self.search_entry.pack(fill="x", ipady=4)
         self._search.trace_add("write", lambda *_: self._render())
@@ -187,7 +185,7 @@ class ModelPickerDialog(tk.Toplevel):
             text="Carregando catálogo…",
             bg=BG,
             fg=MUTED,
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             anchor="w",
             justify="left",
             wraplength=660,
@@ -209,7 +207,7 @@ class ModelPickerDialog(tk.Toplevel):
             padx=12,
             pady=5,
             cursor="hand2",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         )
         self.measure_btn.pack(side="left")
 
@@ -220,7 +218,7 @@ class ModelPickerDialog(tk.Toplevel):
                 text="(configure a API Key para medir)",
                 bg=BG,
                 fg=MUTED,
-                font=("Segoe UI", 8),
+                font=(UI_FONT, 8),
             ).pack(side="left", padx=(8, 0))
 
         tk.Button(
@@ -235,7 +233,7 @@ class ModelPickerDialog(tk.Toplevel):
             padx=14,
             pady=5,
             cursor="hand2",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         ).pack(side="right", padx=(8, 0))
 
         self.use_btn = tk.Button(
@@ -250,7 +248,7 @@ class ModelPickerDialog(tk.Toplevel):
             padx=16,
             pady=5,
             cursor="hand2",
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
             state="disabled",
         )
         self.use_btn.pack(side="right")
@@ -270,14 +268,14 @@ class ModelPickerDialog(tk.Toplevel):
             foreground=TEXT,
             rowheight=22,
             borderwidth=0,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         )
         style.configure(
             "Picker.Treeview.Heading",
             background=CARD_ALT,
             foreground=TEXT,
             relief="flat",
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
             padding=(6, 4),
         )
         style.map(
