@@ -39,7 +39,7 @@ from .openrouter import (
     refine_text,
     transcribe_audio,
 )
-from .recorder import AudioRecorder, list_input_devices
+from .recorder import AudioRecorder, list_input_devices, play_tone
 from .theme import (
     AMBER,
     BG,
@@ -55,17 +55,23 @@ from .theme import (
     RED,
     RED_HOVER,
     TEXT,
+    UI_FONT,
 )
-from .winui import enable_dark_title_bar, hide_from_taskbar
+from .winui import enable_dark_title_bar, grab_modal, hide_from_taskbar, make_borderless
 
 if sys.platform == "win32":
     import winsound
     _user32 = ctypes.WinDLL("user32", use_last_error=True)
     _user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
     _user32.GetAsyncKeyState.restype = ctypes.c_short
-else:  # pragma: no cover
+else:
     winsound = None
     _user32 = None
+
+if sys.platform.startswith("linux"):
+    from . import x11
+else:
+    x11 = None
 
 # Paleta escura minimalista (definida em theme.py)
 
@@ -83,6 +89,19 @@ ICON_PIN = "\uE718"
 ICON_PINNED = "\uE840"
 ICON_SETTINGS = "\uE713"
 ICON_FONT = "Segoe MDL2 Assets"
+if sys.platform != "win32":
+    # Símbolos Unicode comuns: a fonte de ícones da Microsoft não existe aqui
+    ICON_MIC = "●"
+    ICON_STOP = "■"
+    ICON_SPIN = "↻"
+    ICON_CANCEL = "✕"
+    ICON_MINIMIZE = "–"
+    ICON_PIN = "△"
+    ICON_PINNED = "▲"
+    ICON_SETTINGS = "⚙"
+    ICON_FONT = "DejaVu Sans"
+
+SYSTEM_NAME = "Windows" if sys.platform == "win32" else "sistema"
 
 
 class ActionButton(tk.Frame):
@@ -106,7 +125,7 @@ class ActionButton(tk.Frame):
                               font=(ICON_FONT, 16))
         self._icon.pack(side="left", padx=(0, 9))
         self._label = tk.Label(inner, text=text, bg=color, fg=TEXT,
-                               font=("Segoe UI", 11, "bold"))
+                               font=(UI_FONT, 11, "bold"))
         self._label.pack(side="left")
 
         self._inner = inner
@@ -168,13 +187,13 @@ def _enable_dark_title_bar(window: tk.Misc) -> None:
     """Barra de título escura (delegado para winui)."""
     enable_dark_title_bar(window)
 
-def _beep_async(freq: int, duration_ms: int) -> None:
-    if winsound is None:
-        return
-
+def _beep_async(freq: int, duration_ms: int, volume: float = 0.3) -> None:
     def _run() -> None:
         try:
-            winsound.Beep(freq, duration_ms)
+            if winsound is not None:
+                winsound.Beep(freq, duration_ms)
+            else:
+                play_tone(freq, duration_ms, volume)
         except Exception:
             pass
 
@@ -221,7 +240,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
             text="Pressione a combinação desejada",
             bg=BG,
             fg=TEXT,
-            font=("Segoe UI", 11, "bold"),
+            font=(UI_FONT, 11, "bold"),
         ).pack(anchor="w")
 
         tk.Label(
@@ -230,7 +249,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
                  "um modificador (Win, Ctrl, Alt, Shift). Esc cancela.",
             bg=BG,
             fg=MUTED,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             justify="left",
         ).pack(anchor="w", pady=(4, 10))
 
@@ -239,7 +258,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
             text=format_hotkey(initial),
             bg=CARD,
             fg=TEXT,
-            font=("Segoe UI", 13, "bold"),
+            font=(UI_FONT, 13, "bold"),
             padx=14,
             pady=10,
         )
@@ -250,7 +269,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
             text="Aguardando…",
             bg=BG,
             fg=MUTED,
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
         )
         self.hint.pack(anchor="w", pady=(6, 12))
 
@@ -269,7 +288,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
             padx=14,
             pady=5,
             cursor="hand2",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         ).pack(side="right", padx=(8, 0))
 
         self.ok_btn = tk.Button(
@@ -284,7 +303,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
             padx=14,
             pady=5,
             cursor="hand2",
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
             state="disabled",
         )
         self.ok_btn.pack(side="right")
@@ -300,10 +319,7 @@ class HotkeyCaptureDialog(tk.Toplevel):
 
         # Garante que o atalho global atual não engula a combinação digitada
         self.parent_app.suspend_hotkey()
-        try:
-            self.grab_set()
-        except Exception:
-            pass
+        grab_modal(self)
         self.after(120, self._grab_focus)
         self.after(140, lambda: _enable_dark_title_bar(self))
 
@@ -314,20 +330,25 @@ class HotkeyCaptureDialog(tk.Toplevel):
             pass
 
     def _on_key(self, event: tk.Event) -> None:
-        vk = int(event.keycode)
-        name = vk_to_name(vk)
+        code = int(event.keycode)
+        name = x11.key_name(code) if x11 is not None else vk_to_name(code)
         if name is None:
             return  # tecla modificadora isolada
 
         mods: list[str] = []
-        if _key_down(0x5B) or _key_down(0x5C):
-            mods.append("win")
-        if _key_down(0x11):
-            mods.append("ctrl")
-        if _key_down(0x12):
-            mods.append("alt")
-        if _key_down(0x10):
-            mods.append("shift")
+        if x11 is not None:
+            mods = x11.modifiers_from_state(int(event.state))
+        else:
+            if _key_down(0x5B) or _key_down(0x5C):
+                mods.append("win")
+            if _key_down(0x11):
+                mods.append("ctrl")
+            if _key_down(0x12):
+                mods.append("alt")
+            if _key_down(0x10):
+                mods.append("shift")
+        if x11 is not None and not mods and name in ("esc", "enter"):
+            return  # tratadas pelos binds de cancelar/confirmar
 
         if not mods and not name.startswith("f"):
             self.hint.configure(
@@ -407,10 +428,7 @@ class SettingsDialog(tk.Toplevel):
         super().destroy()
 
     def _finish_open(self) -> None:
-        try:
-            self.grab_set()
-        except Exception:
-            pass
+        grab_modal(self)
         self._center()
         self.focus_force()
         _enable_dark_title_bar(self)
@@ -433,11 +451,11 @@ class SettingsDialog(tk.Toplevel):
 
     # ------------------------------------------------------------------ utils
     def _label(self, parent: tk.Widget, text: str) -> tk.Label:
-        return tk.Label(parent, text=text, bg=BG, fg=MUTED, font=("Segoe UI", 9))
+        return tk.Label(parent, text=text, bg=BG, fg=MUTED, font=(UI_FONT, 9))
 
     def _section(self, parent: tk.Widget, text: str) -> tk.Label:
         return tk.Label(parent, text=text.upper(), bg=BG, fg="#6B7280",
-                        font=("Segoe UI", 8, "bold"))
+                        font=(UI_FONT, 8, "bold"))
 
     def _check(self, parent: tk.Widget, text: str, var: tk.BooleanVar) -> tk.Checkbutton:
         return tk.Checkbutton(
@@ -449,7 +467,7 @@ class SettingsDialog(tk.Toplevel):
             selectcolor=CARD,
             activebackground=BG,
             activeforeground=TEXT,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             anchor="w",
             cursor="hand2",
         )
@@ -468,7 +486,7 @@ class SettingsDialog(tk.Toplevel):
             highlightcolor=BLUE,
             disabledbackground=CARD,
             disabledforeground=MUTED,
-            font=("Segoe UI", 10),
+            font=(UI_FONT, 10),
             **kw,
         )
 
@@ -478,7 +496,7 @@ class SettingsDialog(tk.Toplevel):
             textvariable=var,
             values=list(values),
             style="Dark.TCombobox",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             **kw,
         )
 
@@ -494,7 +512,7 @@ class SettingsDialog(tk.Toplevel):
             relief="flat",
             bd=0,
             cursor="hand2",
-            font=("Segoe UI", 8, "underline"),
+            font=(UI_FONT, 8, "underline"),
         )
 
     # ------------------------------------------------------ lista de modelos
@@ -712,7 +730,7 @@ class SettingsDialog(tk.Toplevel):
             selectcolor=CARD,
             activebackground=BG,
             activeforeground=TEXT,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             cursor="hand2",
         ).pack(side="left", padx=(8, 0))
 
@@ -757,7 +775,7 @@ class SettingsDialog(tk.Toplevel):
                  "'Atualizar lista' busca o catálogo atual direto da OpenRouter.",
             bg=BG,
             fg="#6B7280",
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             anchor="w",
             justify="left",
             wraplength=490,
@@ -793,7 +811,7 @@ class SettingsDialog(tk.Toplevel):
             padx=10,
             pady=3,
             cursor="hand2",
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
         ).pack(side="left", padx=(6, 0))
 
         self.refine_price_label = tk.Label(
@@ -801,7 +819,7 @@ class SettingsDialog(tk.Toplevel):
             text="",
             bg=BG,
             fg="#6B7280",
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             anchor="w",
             justify="left",
             wraplength=490,
@@ -834,7 +852,7 @@ class SettingsDialog(tk.Toplevel):
             highlightthickness=1,
             highlightbackground=BORDER,
             highlightcolor=BLUE,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             padx=8,
             pady=6,
         )
@@ -851,7 +869,7 @@ class SettingsDialog(tk.Toplevel):
         hotkey_row = tk.Frame(container, bg=BG)
         hotkey_row.pack(fill="x", pady=(0, 10))
 
-        self._hotkey_raw = self.config_obj.hotkey or "win+shift+space"
+        self._hotkey_raw = self.config_obj.hotkey or "ctrl+shift+enter"
         self.hotkey_var = tk.StringVar(value=format_hotkey(self._hotkey_raw))
         self.hotkey_entry = self._entry(hotkey_row, self.hotkey_var, state="readonly", width=24)
         self.hotkey_entry.pack(side="left", fill="x", expand=True, ipady=4)
@@ -868,7 +886,7 @@ class SettingsDialog(tk.Toplevel):
             padx=10,
             pady=3,
             cursor="hand2",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         ).pack(side="left", padx=(8, 0))
 
         # ------------------------------------------------------------ Janela
@@ -879,7 +897,7 @@ class SettingsDialog(tk.Toplevel):
                     self.floating_var).pack(fill="x")
 
         self.tray_var = tk.BooleanVar(value=self.config_obj.show_tray_icon)
-        self._check(container, "Mostrar ícone na bandeja do Windows (perto do relógio)",
+        self._check(container, "Mostrar ícone na bandeja (perto do relógio)",
                     self.tray_var).pack(fill="x")
 
         self.panel_start_var = tk.BooleanVar(value=self.config_obj.show_panel_on_start)
@@ -890,7 +908,7 @@ class SettingsDialog(tk.Toplevel):
                     self.auto_paste_var).pack(fill="x")
 
         self.autostart_var = tk.BooleanVar(value=autostart_is_enabled())
-        self._check(container, "Iniciar automaticamente com o Windows",
+        self._check(container, f"Iniciar automaticamente com o {SYSTEM_NAME}",
                     self.autostart_var).pack(fill="x")
 
         prefs_row = tk.Frame(container, bg=BG)
@@ -918,7 +936,7 @@ class SettingsDialog(tk.Toplevel):
             padx=14,
             pady=6,
             cursor="hand2",
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
         ).pack(side="right", padx=(8, 0))
 
         tk.Button(
@@ -933,7 +951,7 @@ class SettingsDialog(tk.Toplevel):
             padx=18,
             pady=6,
             cursor="hand2",
-            font=("Segoe UI", 9, "bold"),
+            font=(UI_FONT, 9, "bold"),
         ).pack(side="right")
 
     # --------------------------------------------------------------- handlers
@@ -995,7 +1013,7 @@ class SettingsDialog(tk.Toplevel):
         self.config_obj.refine_prompt = (
             self.prompt_text.get("1.0", "end").strip() or DEFAULT_REFINE_PROMPT
         )
-        self.config_obj.hotkey = combo or "win+shift+space"
+        self.config_obj.hotkey = combo or "ctrl+shift+enter"
         self.config_obj.hotkey_enabled = self.hotkey_enabled_var.get()
         self.config_obj.show_floating_button = self.floating_var.get()
         self.config_obj.show_tray_icon = self.tray_var.get()
@@ -1014,7 +1032,7 @@ class SettingsDialog(tk.Toplevel):
         except OSError as exc:
             messagebox.showwarning(
                 "Início automático",
-                f"Não consegui atualizar o início automático com o Windows:\n{exc}",
+                f"Não consegui atualizar o início automático com o {SYSTEM_NAME}:\n{exc}",
                 parent=self,
             )
 
@@ -1053,10 +1071,11 @@ class MySttApp:
 
         # Janela sem barra de título do Windows: sem botão na barra de tarefas,
         # sem Alt+Tab e com aparência 100% escura (a barra é a nossa).
-        try:
-            self.root.overrideredirect(True)
-        except tk.TclError:
-            pass
+        make_borderless(self.root)
+        if x11 is not None:
+            # No X11 o Tk desenha uma borda clara de foco em cada widget
+            for widget_class in ("Button", "Checkbutton", "Text"):
+                self.root.option_add(f"*{widget_class}.highlightThickness", 0)
         self._apply_window_icon()
 
         self._build_ui()
@@ -1108,11 +1127,11 @@ class MySttApp:
         header.pack(fill="x", pady=(0, 10))
 
         title_label = tk.Label(header, text="MyStt", bg=BG, fg=TEXT,
-                               font=("Segoe UI", 11, "bold"))
+                               font=(UI_FONT, 11, "bold"))
         title_label.pack(side="left")
 
         self.model_badge = tk.Label(header, text="", bg=CARD, fg=MUTED,
-                                    font=("Segoe UI", 8), padx=7, pady=2)
+                                    font=(UI_FONT, 8), padx=7, pady=2)
         self.model_badge.pack(side="left", padx=(8, 0))
 
         # ✕ esconde o painel (o app continua na bandeja). Sair só pelo menu.
@@ -1174,7 +1193,7 @@ class MySttApp:
             text="Pronto. Clique no botão (ou use o atalho), fale e cole com Ctrl+V.",
             bg=BG,
             fg=MUTED,
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             anchor="w",
             justify="left",
             wraplength=310,
@@ -1190,7 +1209,7 @@ class MySttApp:
         preview_header.pack(fill="x", pady=(0, 4))
 
         tk.Label(preview_header, text="Último texto copiado", bg=CARD, fg=MUTED,
-                 font=("Segoe UI", 8)).pack(side="left")
+                 font=(UI_FONT, 8)).pack(side="left")
 
         self.copy_again_btn = tk.Button(
             preview_header,
@@ -1204,7 +1223,7 @@ class MySttApp:
             padx=8,
             pady=1,
             cursor="hand2",
-            font=("Segoe UI", 8),
+            font=(UI_FONT, 8),
             state="disabled",
         )
         self.copy_again_btn.pack(side="right")
@@ -1218,7 +1237,7 @@ class MySttApp:
             fg=MUTED,
             relief="flat",
             bd=0,
-            font=("Segoe UI", 9),
+            font=(UI_FONT, 9),
             state="disabled",
         )
         self.preview_text.pack(fill="x")
@@ -1318,8 +1337,8 @@ class MySttApp:
             if not self.tray.start():
                 self.tray = None
                 self._set_status(
-                    "Ícone da bandeja indisponível (rode Instalar.bat para instalar "
-                    "pystray e pillow).",
+                    "Ícone da bandeja indisponível (rode o instalador de novo para "
+                    "instalar pystray e pillow).",
                     AMBER,
                     auto_reset_ms=8000,
                 )
@@ -1560,7 +1579,7 @@ class MySttApp:
         self._paste_target = self._last_external_hwnd
 
         if self.config.play_sounds:
-            _beep_async(780, 70)
+            _beep_async(780, 70, volume=0.35)
 
         self.record_btn.apply(icon=ICON_STOP, text="Parar  (00:00)",
                               color=RED, hover=RED_HOVER)
@@ -1589,7 +1608,7 @@ class MySttApp:
         self.cancel_btn.pack_forget()
 
         if self.config.play_sounds:
-            _beep_async(560, 70)
+            _beep_async(560, 70, volume=0.2)
 
         if result.duration_seconds < 0.35 or not result.wav_bytes:
             self._reset_to_idle()
@@ -1673,7 +1692,7 @@ class MySttApp:
         self._flash_floating("success" if not warning else "error", 1600)
 
         if self.config.play_sounds:
-            _beep_async(980, 95)
+            _beep_async(980, 95, volume=0.06)
 
         pasting = False
         if self.config.auto_paste and self._paste_target and winput.is_window(self._paste_target):

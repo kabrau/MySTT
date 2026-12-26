@@ -65,13 +65,22 @@ if sys.platform == "win32":
     VK_CONTROL = 0x11
     VK_V = 0x56
     SW_RESTORE = 9
-else:  # pragma: no cover - o app é Windows-only, mas mantém importável
+else:
     _user32 = None
     _kernel32 = None
     SW_RESTORE = 9
 
+_x11 = None
+if sys.platform.startswith("linux"):
+    try:
+        from . import x11 as _x11
+    except Exception:  # python-xlib ausente
+        _x11 = None
+
 
 def get_foreground_window() -> int:
+    if _x11 is not None:
+        return _x11.get_foreground_window()
     if _user32 is None:
         return 0
     try:
@@ -81,6 +90,8 @@ def get_foreground_window() -> int:
 
 
 def is_window(hwnd: int) -> bool:
+    if _x11 is not None:
+        return bool(hwnd) and _x11.is_window(hwnd)
     if _user32 is None or not hwnd:
         return False
     try:
@@ -90,6 +101,8 @@ def is_window(hwnd: int) -> bool:
 
 
 def window_process_id(hwnd: int) -> int:
+    if _x11 is not None:
+        return _x11.window_process_id(hwnd) if hwnd else 0
     if _user32 is None or not hwnd:
         return 0
     pid = wintypes.DWORD(0)
@@ -108,6 +121,8 @@ def is_from_our_process(hwnd: int) -> bool:
 
 
 def activate_window(hwnd: int) -> bool:
+    if _x11 is not None:
+        return is_window(hwnd) and _x11.activate_window(hwnd)
     if _user32 is None or not is_window(hwnd):
         return False
     try:
@@ -150,7 +165,9 @@ def _key_event(vk: int, keyup: bool) -> "_INPUT":
     return inp
 
 
-def send_ctrl_v() -> bool:
+def send_ctrl_v(hwnd: int = 0) -> bool:
+    if _x11 is not None:
+        return _x11.send_paste(hwnd)
     if _user32 is None:
         return False
     try:
@@ -167,12 +184,12 @@ def send_ctrl_v() -> bool:
 
 def paste_into_window(hwnd: int, attempts: int = 3) -> bool:
     """Traz a janela de destino para frente e envia Ctrl+V nela."""
-    if _user32 is None or not hwnd:
+    if (_user32 is None and _x11 is None) or not hwnd:
         return False
     for attempt in range(attempts):
         if activate_window(hwnd):
             time.sleep(0.18)
-            if send_ctrl_v():
+            if send_ctrl_v(hwnd):
                 return True
         time.sleep(0.12 + 0.1 * attempt)
     return False

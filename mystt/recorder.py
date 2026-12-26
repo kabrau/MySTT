@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import math
+import sys
 import threading
 import time
 import wave
@@ -23,7 +24,7 @@ class RecordingResult:
 
 def list_input_devices() -> list[tuple[int | None, str]]:
     """Lista os microfones disponíveis no host API padrão para evitar duplicatas."""
-    devices: list[tuple[int | None, str]] = [(None, "Padrão do Windows")]
+    devices: list[tuple[int | None, str]] = [(None, "Padrão do sistema")]
     try:
         default_hostapi = sd.default.hostapi
         all_devices = sd.query_devices()
@@ -34,6 +35,8 @@ def list_input_devices() -> list[tuple[int | None, str]]:
             if default_hostapi is not None and dev.get("hostapi") != default_hostapi:
                 continue
             name = str(dev.get("name", f"Microfone {idx}")).strip()
+            if sys.platform.startswith("linux") and name not in ("pipewire", "pulse"):
+                continue  # o resto são plugins do ALSA ou acesso direto, sem 16 kHz
             if name in seen_names:
                 continue
             seen_names.add(name)
@@ -41,6 +44,24 @@ def list_input_devices() -> list[tuple[int | None, str]]:
     except Exception:
         pass
     return devices
+
+
+def play_tone(freq: int, duration_ms: int, volume: float = 0.3) -> None:
+    """Toca um bipe curto (bloqueante) na saída de áudio padrão."""
+    rate = 44100
+    duration_ms = max(duration_ms, 140)  # mais curto que isso soa baixo demais
+    t = np.arange(int(rate * duration_ms / 1000)) / rate
+    wave_data = volume * np.sin(2 * np.pi * freq * t)
+    fade = min(len(t) // 4, 400)
+    if fade:
+        ramp = np.linspace(0.0, 1.0, fade)
+        wave_data[:fade] *= ramp
+        wave_data[-fade:] *= ramp[::-1]
+    # A placa de som ociosa fica suspensa e engole o começo do áudio enquanto acorda;
+    # o silêncio no fim evita que o tom seja cortado ao fechar a saída.
+    lead = np.zeros(int(rate * 0.25))
+    tail = np.zeros(int(rate * 0.1))
+    sd.play(np.concatenate((lead, wave_data, tail)).astype(np.float32), rate, blocking=True)
 
 
 class AudioRecorder:

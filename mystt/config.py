@@ -108,7 +108,7 @@ class AppConfig:
 
     # Atalho global (funciona com o app sem foco)
     hotkey_enabled: bool = True
-    hotkey: str = "win+shift+space"
+    hotkey: str = "ctrl+shift+enter"
 
     # Botão flutuante no canto da tela
     show_floating_button: bool = True

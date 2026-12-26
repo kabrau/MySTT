@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 import traceback
 from pathlib import Path
@@ -36,6 +37,23 @@ def _report_startup_failure(details: str) -> None:
 
 def _notify_already_running() -> None:
     """Avisa (sem abrir o Tk inteiro) que o MyStt já está rodando."""
+    if sys.platform != "win32":
+        try:
+            import tkinter as tk
+            from tkinter import messagebox
+
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showinfo(
+                "MyStt",
+                "O MyStt já está em execução.\n\n"
+                "Procure o microfone no canto inferior direito da tela "
+                "ou use o atalho global para gravar.",
+            )
+            root.destroy()
+        except Exception:
+            pass
+        return
     try:
         ctypes.windll.user32.MessageBoxW(
             None,
@@ -49,11 +67,29 @@ def _notify_already_running() -> None:
         pass
 
 
+def _acquire_lock_file() -> bool:
+    """Instância única fora do Windows; o sistema solta a trava quando o processo termina."""
+    global _mutex_handle
+    import fcntl
+    import tempfile
+
+    folder = os.environ.get("XDG_RUNTIME_DIR") or tempfile.gettempdir()
+    try:
+        _mutex_handle = open(Path(folder) / f"mystt-{os.getuid()}.lock", "w")
+    except OSError:
+        return True
+    try:
+        fcntl.flock(_mutex_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except OSError:
+        return False
+
+
 def _acquire_single_instance() -> bool:
     """Garante uma única instância (evita dois atalhos globais brigando)."""
     global _mutex_handle
     if sys.platform != "win32":
-        return True
+        return _acquire_lock_file()
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.CreateMutexW.restype = ctypes.c_void_p
