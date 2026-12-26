@@ -46,17 +46,22 @@ def list_input_devices() -> list[tuple[int | None, str]]:
     return devices
 
 
-def play_tone(freq: int, duration_ms: int) -> None:
+def play_tone(freq: int, duration_ms: int, volume: float = 0.3) -> None:
     """Toca um bipe curto (bloqueante) na saída de áudio padrão."""
     rate = 44100
+    duration_ms = max(duration_ms, 140)  # mais curto que isso soa baixo demais
     t = np.arange(int(rate * duration_ms / 1000)) / rate
-    wave_data = 0.2 * np.sin(2 * np.pi * freq * t)
+    wave_data = volume * np.sin(2 * np.pi * freq * t)
     fade = min(len(t) // 4, 400)
     if fade:
         ramp = np.linspace(0.0, 1.0, fade)
         wave_data[:fade] *= ramp
         wave_data[-fade:] *= ramp[::-1]
-    sd.play(wave_data.astype(np.float32), rate, blocking=True)
+    # A placa de som ociosa fica suspensa e engole o começo do áudio enquanto acorda;
+    # o silêncio no fim evita que o tom seja cortado ao fechar a saída.
+    lead = np.zeros(int(rate * 0.25))
+    tail = np.zeros(int(rate * 0.1))
+    sd.play(np.concatenate((lead, wave_data, tail)).astype(np.float32), rate, blocking=True)
 
 
 class AudioRecorder:

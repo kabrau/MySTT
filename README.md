@@ -111,6 +111,7 @@ Diferenças em relação ao Windows:
 
 - O microfone é o padrão do sistema; troque a entrada nas configurações de som.
 - Em terminais, a colagem automática usa `Ctrl+Shift+V`.
+- Os bipes têm volume próprio (início 35%, parada 20%, texto pronto 6%, cancelamento e erro 30%), definido nas chamadas de `_beep_async` em `mystt/app.py`. Eles começam com 0,25 s de silêncio, para dar tempo de a placa de som sair da suspensão.
 - No GNOME, o ícone da bandeja depende da extensão AppIndicator (já vem no Ubuntu e no Pop!_OS).
 
 ---
@@ -262,6 +263,8 @@ O ponto central é que **só a thread do Tk toca na interface**.
 | "API Key inválida" | Gere outra em <https://openrouter.ai/keys> e salve no ⚙. |
 | "Sem créditos" | Adicione crédito na OpenRouter. |
 | Ícone não aparece na bandeja | Clique na setinha **^** da bandeja e arraste o MyStt para a área visível (Windows 11 esconde ícones novos). No GNOME, ative a extensão AppIndicator. |
+| Linux: o primeiro bipe soa mais baixo | A placa de som estava suspensa e ainda está acordando; os seguintes saem no volume normal. Se incomodar, aumente o silêncio inicial (`lead`) em `play_tone`, no `mystt/recorder.py`. |
+| Uma alteração no código não teve efeito | O **✕** só esconde o painel. Use botão direito no microfone → **Sair** e abra o app de novo. |
 | Linux: o app parou de iniciar sozinho | Se a pasta do projeto mudou de lugar, rode `./instalar.sh` de novo. |
 | O app não abre | Veja `mystt_error.log` na pasta do projeto. |
 | Atalho não registra | Outro app reservou a combinação; use ⚙ → **Capturar…**. |

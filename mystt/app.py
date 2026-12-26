@@ -187,13 +187,13 @@ def _enable_dark_title_bar(window: tk.Misc) -> None:
     """Barra de título escura (delegado para winui)."""
     enable_dark_title_bar(window)
 
-def _beep_async(freq: int, duration_ms: int) -> None:
+def _beep_async(freq: int, duration_ms: int, volume: float = 0.3) -> None:
     def _run() -> None:
         try:
             if winsound is not None:
                 winsound.Beep(freq, duration_ms)
             else:
-                play_tone(freq, duration_ms)
+                play_tone(freq, duration_ms, volume)
         except Exception:
             pass
 
@@ -1579,7 +1579,7 @@ class MySttApp:
         self._paste_target = self._last_external_hwnd
 
         if self.config.play_sounds:
-            _beep_async(780, 70)
+            _beep_async(780, 70, volume=0.35)
 
         self.record_btn.apply(icon=ICON_STOP, text="Parar  (00:00)",
                               color=RED, hover=RED_HOVER)
@@ -1608,7 +1608,7 @@ class MySttApp:
         self.cancel_btn.pack_forget()
 
         if self.config.play_sounds:
-            _beep_async(560, 70)
+            _beep_async(560, 70, volume=0.2)
 
         if result.duration_seconds < 0.35 or not result.wav_bytes:
             self._reset_to_idle()
@@ -1692,7 +1692,7 @@ class MySttApp:
         self._flash_floating("success" if not warning else "error", 1600)
 
         if self.config.play_sounds:
-            _beep_async(980, 95)
+            _beep_async(980, 95, volume=0.06)
 
         pasting = False
         if self.config.auto_paste and self._paste_target and winput.is_window(self._paste_target):
